@@ -10,3 +10,4 @@ test/.build/
 .aimorse-handoff/
 .DS_Store
 *.zip
+docs/
