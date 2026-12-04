@@ -1,0 +1,4 @@
+{
+  "mode": "local_model",
+  "localModel": { "endpoint": "http://127.0.0.1:11434", "model": "llama3.2", "numCtx": 8192 }
+}

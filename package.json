@@ -1,0 +1,68 @@
+{
+  "name": "aimorse",
+  "version": "1.0.0",
+  "description": "Give your coding agent (Claude Code, Cursor, Codex, Antigravity\u2026) the AI tabs you're already logged into \u2014 second opinions, multi-model councils and image generation through ChatGPT, Gemini, Claude, Grok, DeepSeek and Perplexity. No API keys.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "claude-code",
+    "cursor",
+    "codex",
+    "antigravity",
+    "chatgpt",
+    "gemini",
+    "image-generation",
+    "second-opinion",
+    "browser-automation",
+    "ai-agents"
+  ],
+  "author": "Mayank Rohilla",
+  "license": "MIT",
+  "homepage": "https://github.com/mayankrohilla/aimorse#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mayankrohilla/aimorse.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mayankrohilla/aimorse/issues"
+  },
+  "type": "module",
+  "bin": {
+    "aimorse": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "examples",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node test/helpers/build.mjs && node --test test/unit/",
+    "test:e2e": "node --test --test-concurrency=1 test/e2e/",
+    "test": "npm run typecheck && npm run build && npm run test:unit && npm run test:e2e",
+    "check:package": "node scripts/check-package.mjs",
+    "prepublishOnly": "npm run typecheck && npm run build && npm run test:unit && npm run check:package"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "commander": "^14.0.3",
+    "playwright-core": "^1.65.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "esbuild": "^0.28.2",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "esbuild": "^0.28.2"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "defaults": { "size": "1536x1024", "provider": "chatgpt", "fit": "cover" },
+  "items": [
+    {
+      "id": "hero",
+      "prompt": "A photorealistic wide shot of a bright, modern co-working space at golden hour, no text.",
+      "output": "out/hero.jpg",
+      "size": "1920x1080"
+    },
+    {
+      "id": "avatar-placeholder",
+      "prompt": "A minimal flat illustration of a person silhouette in a circle, soft grey palette.",
+      "output": "out/avatar.png",
+      "size": "512x512"
+    },
+    {
+      "id": "product-beach",
+      "prompt": "Place this product on a sunny beach, natural shadows, photorealistic.",
+      "output": "out/product-beach.webp",
+      "aspect_ratio": "4:5",
+      "references": ["refs/product.png"]
+    }
+  ]
+}

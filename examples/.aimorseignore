@@ -1,0 +1,5 @@
+# gitignore syntax. Anything matched here is never read, bundled, hashed or sent.
+secrets/
+*.pem
+fixtures/customer-data/**
+!fixtures/customer-data/README.md

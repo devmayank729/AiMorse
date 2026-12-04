@@ -1,0 +1,264 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mock AI</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #fafafa; }
+  #thread { min-height: 300px; }
+  [data-message-author-role], model-response, user-query, .msg { display: block; margin: 10px 0; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #ddd; }
+  #prompt-textarea, .ql-editor { white-space: pre-wrap; min-height: 40px; border: 1px solid #999; padding: 8px; background: #fff; }
+  textarea { width: 400px; height: 60px; }
+  img { max-width: 600px; display: block; transition: filter .3s; }
+  .attachment { width: 64px; height: 64px; object-fit: cover; display: inline-block; }
+</style>
+</head>
+<body>
+<main>
+  <div id="thread"></div>
+  <div id="composer-area"></div>
+</main>
+<script>
+const FLAVOR = "__FLAVOR__";
+const params = new URLSearchParams(location.search);
+const thread = document.getElementById("thread");
+const area = document.getElementById("composer-area");
+const attachments = [];
+let generating = false;
+let pendingConfirm = false;
+
+const convMatch = location.pathname.match(/\/c\/([\w-]+)/);
+let convId = convMatch ? convMatch[1] : null;
+const history_ = convId ? JSON.parse(localStorage.getItem("conv:" + convId) || "[]") : [];
+
+function save() {
+  if (!convId) {
+    convId = Math.random().toString(36).slice(2, 10);
+    history.replaceState(null, "", `/${FLAVOR}/c/${convId}${location.search}`);
+  }
+  localStorage.setItem("conv:" + convId, JSON.stringify(history_));
+}
+
+// ------------------------------------------------------------------ composer per flavor
+let composer, sendBtn, stopEl;
+if (FLAVOR === "chatgpt") {
+  area.innerHTML = `
+    <input type="file" accept="image/*" id="file" multiple style="display:none">
+    <div id="attachments"></div>
+    <div id="prompt-textarea" contenteditable="true" class="ProseMirror"></div>
+    <button data-testid="send-button" id="send" disabled>Send</button>
+    <button data-testid="stop-button" id="stop" style="display:none">Stop</button>
+    <button data-testid="login-button" id="login" style="display:none">Log in</button>`;
+  composer = document.getElementById("prompt-textarea");
+  sendBtn = document.getElementById("send");
+  stopEl = document.getElementById("stop");
+  document.getElementById("file").addEventListener("change", (e) => addAttachments(e.target.files));
+  const loginButton = document.getElementById("login");
+  if (params.get("mode") === "loggedout") loginButton.style.display = "inline-block";
+  // Per-browser-profile login simulation: a persistent cookie, like real sites.
+  if (params.get("requireLogin") && !document.cookie.includes("mocklogin=1")) loginButton.style.display = "inline-block";
+  loginButton.addEventListener("click", () => {
+    document.cookie = "mocklogin=1; max-age=31536000; path=/";
+    location.reload();
+  });
+} else if (FLAVOR === "gemini") {
+  area.innerHTML = `
+    <div id="attachments"></div>
+    <rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>
+    <button aria-label="Open upload file menu" id="menu">+</button>
+    <button class="send-button" aria-label="Send message" id="send">➤</button>`;
+  composer = document.querySelector(".ql-editor");
+  sendBtn = document.getElementById("send");
+  stopEl = sendBtn;
+  // Native file chooser only (no persistent <input type=file>), like Gemini.
+  document.getElementById("menu").addEventListener("click", () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.addEventListener("change", () => addAttachments(input.files));
+    input.click();
+  });
+} else {
+  area.innerHTML = `<textarea id="box" placeholder="Type here"></textarea><button id="go">Go</button>`;
+  composer = document.getElementById("box");
+  sendBtn = document.getElementById("go");
+}
+
+function composerText() {
+  if (composer.tagName === "TEXTAREA") return composer.value;
+  const paragraphs = composer.querySelectorAll(":scope > p");
+  return paragraphs.length ? Array.from(paragraphs).map((p) => p.textContent).join("\n") : composer.innerText;
+}
+function refreshSend() {
+  if (FLAVOR === "chatgpt") sendBtn.disabled = generating || (!composerText().trim() && !attachments.length);
+}
+function setGenerating(on) {
+  generating = on;
+  if (FLAVOR === "chatgpt") stopEl.style.display = on ? "inline-block" : "none";
+  if (FLAVOR === "gemini") {
+    sendBtn.classList.toggle("stop", on);
+    sendBtn.setAttribute("aria-label", on ? "Stop response" : "Send message");
+  }
+  refreshSend();
+}
+
+function addAttachments(files) {
+  for (const file of files) {
+    attachments.push(file.name);
+    const img = document.createElement("img");
+    img.className = "attachment";
+    img.src = URL.createObjectURL(file);
+    document.getElementById("attachments").appendChild(img);
+  }
+  refreshSend();
+}
+
+if (composer.tagName !== "TEXTAREA") {
+  composer.addEventListener("paste", (e) => {
+    e.preventDefault();
+    if (e.clipboardData.files.length) return addAttachments(e.clipboardData.files);
+    const text = e.clipboardData.getData("text/plain");
+    composer.innerHTML = text.split("\n").map((line) => `<p>${line.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`).join("");
+    refreshSend();
+  });
+}
+composer.addEventListener("input", refreshSend);
+composer.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    send();
+  }
+});
+sendBtn.addEventListener("click", () => (generating ? null : send()));
+
+// ------------------------------------------------------------------ rendering
+function el(html) {
+  const wrap = document.createElement("div");
+  wrap.innerHTML = html.trim();
+  return wrap.firstElementChild;
+}
+function renderUser(text) {
+  const safe = text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  if (FLAVOR === "chatgpt") thread.appendChild(el(`<div data-message-author-role="user"><div class="whitespace-pre-wrap">${safe}</div></div>`));
+  else if (FLAVOR === "gemini") thread.appendChild(el(`<user-query><div class="query-text">${safe}</div></user-query>`));
+  else thread.appendChild(el(`<div class="msg">You: ${safe}</div>`));
+}
+function assistantShell() {
+  let node, body;
+  if (FLAVOR === "chatgpt") {
+    node = el(`<div data-message-author-role="assistant"><div class="markdown prose"></div><button>Copy</button></div>`);
+    body = node.querySelector(".markdown");
+  } else if (FLAVOR === "gemini") {
+    node = el(`<model-response><message-content><div class="markdown"></div></message-content></model-response>`);
+    body = node.querySelector(".markdown");
+  } else {
+    node = el(`<div class="msg"></div>`);
+    body = node;
+  }
+  thread.appendChild(node);
+  return { node, body };
+}
+for (const m of history_) {
+  if (m.role === "user") renderUser(m.text);
+  else assistantShell().body.innerHTML = m.html;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function richAnswer(prompt) {
+  const lines = prompt.split("\n");
+  const prior = history_.filter((m) => m.role === "user").length - 1;
+  return [
+    `<h2>Mock answer</h2>`,
+    `<p>Received <strong>${prompt.length}</strong> chars in ${lines.length} lines. Attachments: ${attachments.length}. Previous messages in this chat: ${prior}. First line: <em>${lines[0].slice(0, 60).replace(/</g, "&lt;")}</em></p>`,
+    `<ul><li>Point one<ul><li>Nested point</li></ul></li><li>Point <code>two</code></li></ul>`,
+    `<pre><div class="lang-label">python</div><button>Copy code</button><code class="language-python">def add(a, b):\n    return a + b\n\n\nprint(add(1, 2))</code></pre>`,
+    `<table><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>alpha</td><td>1</td></tr><tr><td>beta | gamma</td><td>2</td></tr></tbody></table>`,
+    `<p>See <a href="https://example.com/docs">the docs</a>.</p>`,
+  ];
+}
+
+async function send() {
+  const text = composerText().trim();
+  if (!text && !attachments.length) return;
+  if (generating) return;
+  history_.push({ role: "user", text });
+  save();
+  renderUser(text);
+  if (composer.tagName === "TEXTAREA") composer.value = "";
+  else composer.innerHTML = "";
+  const used = attachments.length;
+  setGenerating(FLAVOR !== "plain");
+  await sleep(400);
+  // Test hook: the site accepted the message but never produces an answer (the client times out after a possible send).
+  if (text.includes("MOCK_NO_REPLY")) return;
+
+  if (FLAVOR === "plain") {
+    await sleep(1500);
+    const reply = el(`<div class="msg"></div>`);
+    thread.appendChild(reply);
+    const answer = `PLAIN-ANSWER: received ${text.length} chars. Generic extraction works.`;
+    for (let i = 0; i <= answer.length; i += 12) {
+      reply.textContent = answer.slice(0, i);
+      await sleep(120);
+    }
+    reply.textContent = answer;
+    generating = false;
+    return;
+  }
+
+  const { body } = assistantShell();
+  let html = "";
+  const wantsImage = /Create an image/i.test(text) || (pendingConfirm && /^yes/i.test(text));
+
+  if (params.get("forceLimit") || document.cookie.includes("mocklimit=1")) {
+    // A site error banner: the only DOM location treated as a trusted rate-limit signal.
+    html = `<div class="text-token-text-error" role="alert">You've reached your image creation limit. Try again later.</div>`;
+    body.innerHTML = html;
+  } else if (params.get("proseLimit")) {
+    // The same words inside ordinary assistant prose: must NOT start a cooldown.
+    html = `<p>You've reached your image creation limit. Try again later.</p>`;
+    body.innerHTML = html;
+  } else if (/ERRORME/.test(text)) {
+    html = `<div class="text-token-text-error">Something went wrong while generating the response.</div>`;
+    body.innerHTML = html;
+  } else if (wantsImage && /REFUSE/.test(text)) {
+    html = `<p>I can't create that image because it violates our content policy.</p>`;
+    body.innerHTML = html;
+  } else if (wantsImage && /CONFIRMFIRST/.test(text) && !pendingConfirm) {
+    pendingConfirm = true;
+    html = `<p>That sounds great! Would you like me to generate this image now?</p>`;
+    body.innerHTML = html;
+  } else if (wantsImage) {
+    pendingConfirm = false;
+    body.innerHTML = `<p>Creating image…</p>`;
+    await sleep(2500);
+    const size = used ? "1024x1024" : FLAVOR === "gemini" ? "1408x768" : "1536x1024";
+    const img = FLAVOR === "gemini"
+      ? `<generated-image><img class="image loaded" alt="AI generated image" src="/img/${size}.png"></generated-image>`
+      : `<img alt="Generated image: test" src="/img/${size}.png" style="filter: blur(12px)">`;
+    body.innerHTML = `<p>Creating image…</p>${img}`;
+    await sleep(1800);
+    const shown = body.querySelector("img");
+    shown.style.filter = "none";
+    await sleep(600);
+    html = `<p>Here is your image.</p>${img.replace("filter: blur(12px)", "filter: none")}`;
+    body.innerHTML = html;
+  } else {
+    const blocks = richAnswer(text);
+    for (const block of blocks) {
+      html += block;
+      body.innerHTML = html;
+      await sleep(350);
+    }
+  }
+  history_.push({ role: "assistant", html });
+  save();
+  setGenerating(false);
+  attachments.length = 0;
+  const att = document.getElementById("attachments");
+  if (att) att.innerHTML = "";
+}
+</script>
+</body>
+</html>

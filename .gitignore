@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.log
+.aimorse-test/
+test/output/
+test/.build/
+.aimorse-evidence/
+.aimorse-design/
+.aimorse-repro/
+.aimorse-handoff/
+.DS_Store
+*.zip

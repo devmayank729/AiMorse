@@ -1,0 +1,12 @@
+{
+  "title": "Example change",
+  "requirements": [
+    { "id": "R1", "text": "Type checking passes", "checks": ["typecheck"] },
+    { "id": "R2", "text": "Unit tests pass", "checks": ["unit"] },
+    { "id": "R3", "text": "Works in Safari", "claim": "Not tested yet (no check linked, so this stays unknown)" }
+  ],
+  "checks": [
+    { "id": "typecheck", "command": "npm", "args": ["run", "typecheck"] },
+    { "id": "unit", "command": "npm", "args": ["test"] }
+  ]
+}

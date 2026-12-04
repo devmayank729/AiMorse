@@ -1,0 +1,9 @@
+{
+  "title": "Checkout button throws on empty cart",
+  "url": "http://localhost:3000/cart",
+  "steps": [
+    { "action": "goto", "url": "/cart" },
+    { "action": "click", "selector": "button#checkout" },
+    { "action": "expectText", "selector": "#status", "text": "Order placed" }
+  ]
+}
